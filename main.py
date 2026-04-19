@@ -8,15 +8,23 @@ from OpenGL.GL import (
     GL_DEPTH_BUFFER_BIT,
     GL_DEPTH_TEST,
     GL_LINES,
+    GL_MODELVIEW,
+    GL_PROJECTION,
     GL_QUADS,
     glBegin,
     glClear,
     glClearColor,
     glColor3f,
+    glDisable,
     glEnable,
     glEnd,
+    glLineWidth,
     glLoadIdentity,
     glMatrixMode,
+    glOrtho,
+    glPopMatrix,
+    glPushMatrix,
+    glVertex2f,
     glVertex3f,
 )
 from OpenGL.GLU import gluLookAt, gluPerspective
@@ -38,6 +46,8 @@ CELL_SIZE = 2.0
 WALL_HEIGHT = 2.5
 MOVE_SPEED = 0.10
 TURN_SPEED = 2.2
+MINIMAP_CELL_SIZE = 16
+MINIMAP_MARGIN = 16
 
 
 class Camera:
@@ -140,12 +150,89 @@ def draw_maze() -> None:
                 draw_wall(c * CELL_SIZE, r * CELL_SIZE)
 
 
+def draw_minimap(camera: Camera, screen_width: int, screen_height: int) -> None:
+    map_cols = len(MAZE_MAP[0])
+    map_rows = len(MAZE_MAP)
+    map_w = map_cols * MINIMAP_CELL_SIZE
+    map_h = map_rows * MINIMAP_CELL_SIZE
+
+    # 切换到屏幕空间绘制 2D HUD
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    glOrtho(0, screen_width, screen_height, 0, -1, 1)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+
+    glDisable(GL_DEPTH_TEST)
+
+    # 小地图背景
+    glColor3f(0.03, 0.03, 0.03)
+    glBegin(GL_QUADS)
+    glVertex2f(MINIMAP_MARGIN - 4, MINIMAP_MARGIN - 4)
+    glVertex2f(MINIMAP_MARGIN + map_w + 4, MINIMAP_MARGIN - 4)
+    glVertex2f(MINIMAP_MARGIN + map_w + 4, MINIMAP_MARGIN + map_h + 4)
+    glVertex2f(MINIMAP_MARGIN - 4, MINIMAP_MARGIN + map_h + 4)
+    glEnd()
+
+    # 迷宫格子
+    for row, row_data in enumerate(MAZE_MAP):
+        for col, cell in enumerate(row_data):
+            x = MINIMAP_MARGIN + col * MINIMAP_CELL_SIZE
+            y = MINIMAP_MARGIN + row * MINIMAP_CELL_SIZE
+
+            if cell == "1":
+                glColor3f(0.35, 0.55, 0.75)
+            else:
+                glColor3f(0.12, 0.12, 0.12)
+
+            glBegin(GL_QUADS)
+            glVertex2f(x, y)
+            glVertex2f(x + MINIMAP_CELL_SIZE - 1, y)
+            glVertex2f(x + MINIMAP_CELL_SIZE - 1, y + MINIMAP_CELL_SIZE - 1)
+            glVertex2f(x, y + MINIMAP_CELL_SIZE - 1)
+            glEnd()
+
+    # 玩家位置与朝向
+    px = MINIMAP_MARGIN + (camera.x / CELL_SIZE) * MINIMAP_CELL_SIZE
+    py = MINIMAP_MARGIN + (camera.z / CELL_SIZE) * MINIMAP_CELL_SIZE
+    heading = math.radians(camera.yaw)
+    dir_len = MINIMAP_CELL_SIZE * 0.8
+    dx = math.sin(heading) * dir_len
+    dy = -math.cos(heading) * dir_len
+
+    glColor3f(1.0, 0.2, 0.2)
+    glBegin(GL_QUADS)
+    glVertex2f(px - 3, py - 3)
+    glVertex2f(px + 3, py - 3)
+    glVertex2f(px + 3, py + 3)
+    glVertex2f(px - 3, py + 3)
+    glEnd()
+
+    glColor3f(1.0, 0.8, 0.2)
+    glLineWidth(2.0)
+    glBegin(GL_LINES)
+    glVertex2f(px, py)
+    glVertex2f(px + dx, py + dy)
+    glEnd()
+    glLineWidth(1.0)
+
+    glEnable(GL_DEPTH_TEST)
+
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+
+
 def setup_scene(screen_width: int, screen_height: int) -> None:
     glEnable(GL_DEPTH_TEST)
     glClearColor(0.05, 0.05, 0.08, 1.0)
-    glMatrixMode(5889)  # GL_PROJECTION
+    glMatrixMode(GL_PROJECTION)
     gluPerspective(70, (screen_width / screen_height), 0.1, 100.0)
-    glMatrixMode(5888)  # GL_MODELVIEW
+    glMatrixMode(GL_MODELVIEW)
 
 
 def main() -> None:
@@ -195,6 +282,7 @@ def main() -> None:
         )
 
         draw_maze()
+        draw_minimap(camera, *screen_size)
 
         pygame.display.flip()
         clock.tick(60)
